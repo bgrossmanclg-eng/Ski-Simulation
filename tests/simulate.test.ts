@@ -88,14 +88,22 @@ describe('the energy check', () => {
 });
 
 describe('braking', () => {
+  const controlled = (targetSpeed: number, maxDeceleration: number): Settings =>
+    ({ ...DEFAULT_SETTINGS, braking: { targetSpeed, maxDeceleration } });
+
+  it('can hold the default speed on a 40° slope', () => {
+    const run = simulate(inclinedPlane(40), [[0, 0], [500, 0]], DEFAULT_SETTINGS);
+    expect(run.samples.at(-1)!.speed).toBeCloseTo(DEFAULT_SETTINGS.braking!.targetSpeed, 3);
+  });
+
   it('holds the chosen speed on a steady slope', () => {
-    const run = simulate(inclinedPlane(20), [[0, 0], [500, 0]], DEFAULT_SETTINGS);
+    const run = simulate(inclinedPlane(20), [[0, 0], [500, 0]], controlled(12, 3));
     expect(run.samples.at(-1)!.speed).toBeCloseTo(12, 3);
     for (const s of run.samples) expect(s.speed).toBeLessThan(12.001);
   });
 
   it('never exceeds the maximum, so a steep slope wins', () => {
-    const run = simulate(inclinedPlane(35), [[0, 0], [300, 0]], DEFAULT_SETTINGS);
+    const run = simulate(inclinedPlane(35), [[0, 0], [300, 0]], controlled(12, 3));
     expect(run.samples.at(-1)!.speed).toBeGreaterThan(12);
   });
 
@@ -186,7 +194,7 @@ describe('a run', () => {
 it('settings match the tables in Section 5 of the spec', () => {
   expect(DEFAULT_SETTINGS).toMatchObject({
     mass: 80, gravity: 9.81, friction: 0.05, dragArea: 0.6, airDensity: 'altitude', startSpeed: 0.5,
-    braking: { maxDeceleration: 3 },
+    braking: { maxDeceleration: 5 },
   });
   expect(SNOW).toEqual({ 'Fast groomer': 0.03, 'Packed powder': 0.05, 'Soft snow': 0.08, 'Wet and heavy': 0.12 });
   expect(STYLES.Racer).toMatchObject({ braking: null, dragArea: 0.3, friction: 0.03 });

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { demoMountain } from '../src/terrain/demo.ts';
-import { bowl, inclinedPlane, rollingHill } from '../src/terrain/formulas.ts';
+import { bowl, inclinedPlane, rollingHill, tilted } from '../src/terrain/formulas.ts';
 
 describe.each([
   ['inclined plane', inclinedPlane(30)],
   ['bowl', bowl(50)],
   ['rolling hill', rollingHill(40)],
+  ['tilted hill', tilted(rollingHill(40), 12)],
   ['demo mountain', demoMountain],
 ])('%s', (_name, terrain) => {
   it('has a gradient and hessian that match finite differences of the height', () => {

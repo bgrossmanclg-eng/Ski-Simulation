@@ -4,13 +4,22 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
     "test": "vitest run --reporter=default",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.physics.json"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "three": "^0.188.0"
   }
 }

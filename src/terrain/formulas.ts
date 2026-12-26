@@ -45,6 +45,19 @@ export function rollingHill(
   };
 }
 
+/** The same terrain tipped so that it also drops toward +x at the given angle. */
+export function tilted(terrain: Terrain, angleDeg: number): Terrain {
+  const slope = Math.tan((angleDeg * Math.PI) / 180);
+  return {
+    ...terrain,
+    height: (x, y) => terrain.height(x, y) - slope * x,
+    gradient: (x, y) => {
+      const [zx, zy] = terrain.gradient(x, y);
+      return [zx - slope, zy];
+    },
+  };
+}
+
 /** An elliptical Gaussian bump (or hollow, if amplitude < 0). */
 export interface Bump {
   x: number;

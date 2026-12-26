@@ -31,8 +31,8 @@ export interface SkiPath {
 /** A line that cannot be built. The message is written for the person drawing. */
 export class PathError extends Error {}
 
-/** Clicks closer together than this are treated as one click (a double-click, say). */
-const MIN_CLICK_SPACING = 0.5;
+/** Clicks closer together than this, in meters, are treated as one (a double-click, say). */
+export const MIN_CLICK_SPACING = 0.5;
 /** Spacing of the resampled points, meters. */
 const SPACING = 1;
 /** Spacing of the finer table that arc length is computed from. Coarser than this blurs tight turns. */

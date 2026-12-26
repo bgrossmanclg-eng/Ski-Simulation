@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ski Line Simulator</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 13 6l6 11 3-5 8 16z' fill='%2316243f'/><path d='M13 6c-1 8 6 8 3 13s3 5 2 9' fill='none' stroke='%23e2412a' stroke-width='2.5'/></svg>" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="scene" tabindex="0" aria-label="3D mountain. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom. While drawing, use the arrow keys to move the pointer and Enter to place a point."></canvas>
+
+    <section id="setup" class="panel" aria-label="Setup">
+      <h1>Ski Line Simulator</h1>
+      <label>Mountain <select id="mountain"></select></label>
+      <label>Ski style <select id="style"></select></label>
+      <div id="hold-row"><label for="hold">Hold speed near</label> <output id="hold-value" for="hold"></output>
+        <input id="hold" type="range" min="3" max="35" step="1" />
+      </div>
+      <label>Snow <select id="snow"></select></label>
+      <p>Snow and style numbers are estimates.</p>
+    </section>
+
+    <section id="readout" class="panel" aria-label="Skier">
+      <p class="speed"><span id="speed">0</span> <span id="speed-unit"></span></p>
+      <dl>
+        <div><dt>Slope<span class="long"> along line</span></dt><dd id="slope"></dd></div>
+        <div><dt>Load<span class="long"> factor</span></dt><dd id="load"></dd></div>
+        <div><dt>Elevation</dt><dd id="elevation"></dd></div>
+      </dl>
+      <button id="units" type="button"></button>
+    </section>
+
+    <section id="dock" class="panel" aria-label="Run">
+      <p id="message" role="status"></p>
+      <div id="graph-box" hidden>
+        <svg id="graph" role="slider" tabindex="0" aria-label="Speed graph. Drag to move through the run."></svg>
+        <div id="tip" hidden></div>
+      </div>
+      <div class="controls">
+        <div>
+          <button id="drop" type="button" class="primary">Drop in</button>
+          <button id="play" type="button" hidden>Pause</button>
+          <label id="rate-row" hidden><span class="hidden">Playback speed</span>
+            <select id="rate">
+              <option value="0.5">½× speed</option>
+              <option value="1">1× speed</option>
+              <option value="2" selected>2× speed</option>
+              <option value="4">4× speed</option>
+              <option value="8">8× speed</option>
+            </select>
+          </label>
+        </div>
+        <div>
+          <button id="draw" type="button" aria-pressed="false">Draw</button>
+          <button id="undo" type="button">Undo</button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <div>
+          <button id="settings" type="button" aria-controls="setup">Settings</button>
+          <button id="follow" type="button" aria-pressed="true">Follow skier</button>
+          <button id="whole" type="button">Whole mountain</button>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>
