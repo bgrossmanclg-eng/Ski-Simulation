@@ -133,7 +133,7 @@ ds/dt   = v
 A straight line with no braking gets absurdly fast, so speed control is part of the model.
 
 - **Straight-line:** F_brake = 0.
-- **Controlled** (default): brake toward a chosen speed, up to a maximum braking deceleration (start at 3 m/s²). Braking can only slow the skier.
+- **Controlled** (default): brake toward a chosen speed, up to a maximum braking deceleration (start at 5 m/s²). Braking can only slow the skier.
 - **Racer:** straight-line with CdA = 0.3 and μ = 0.03.
 
 ### Snow presets

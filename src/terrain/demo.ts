@@ -14,10 +14,10 @@ export const demoMountain = sumOfBumps(
     { x: 680, y: 820, amplitude: 170, sigmaU: 260, sigmaV: 220, angleDeg: 30 },
     // The gully between the ridges.
     { x: -110, y: -60, amplitude: -45, sigmaU: 330, sigmaV: 100, angleDeg: -85 },
-    // Rollers low on the face.
-    { x: -40, y: -360, amplitude: 13, sigmaU: 140, sigmaV: 50, angleDeg: 5 },
-    { x: 60, y: -580, amplitude: 11, sigmaU: 160, sigmaV: 55, angleDeg: -8 },
-    { x: -260, y: -500, amplitude: 14, sigmaU: 110, sigmaV: 70, angleDeg: 20 },
+    // A bench partway down, then two big rollers that make a skier climb a little.
+    { x: -60, y: -290, amplitude: 34, sigmaU: 230, sigmaV: 62, angleDeg: 5 },
+    { x: 30, y: -560, amplitude: 24, sigmaU: 210, sigmaV: 56, angleDeg: -8 },
+    { x: -280, y: -480, amplitude: 14, sigmaU: 110, sigmaV: 70, angleDeg: 20 },
   ],
   { xmin: -1200, xmax: 1200, ymin: -1200, ymax: 1200 },
 );

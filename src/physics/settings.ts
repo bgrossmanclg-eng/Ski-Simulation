@@ -32,7 +32,7 @@ export const SNOW = {
   'Wet and heavy': 0.12,
 } as const;
 
-export const DEFAULT_BRAKING: Braking = { targetSpeed: 12, maxDeceleration: 3 };
+export const DEFAULT_BRAKING: Braking = { targetSpeed: 18, maxDeceleration: 5 };
 
 export const DEFAULT_SETTINGS: Settings = {
   mass: 80,

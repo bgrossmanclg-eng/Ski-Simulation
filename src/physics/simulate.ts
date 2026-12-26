@@ -2,6 +2,7 @@ import type { Terrain } from '../terrain/types.ts';
 import { forcesAt } from './forces.ts';
 import { buildPath, type PathPoint, type SkiPath } from './path.ts';
 import { checkSettings, type Settings } from './settings.ts';
+import type { Vec3 } from './vec3.ts';
 
 /** All in joules. Their sum is the constant total. */
 export interface Energy {
@@ -23,6 +24,8 @@ export interface Sample {
   /** Newtons. Zero or less means the skier would be in the air. */
   normalForce: number;
   loadFactor: number;
+  /** Force from the snow, newtons. A balanced skier leans along it. */
+  snow: Vec3;
   airborne: boolean;
   energy: Energy;
 }
@@ -104,6 +107,7 @@ export function simulatePath(path: SkiPath, settings: Settings): Run {
       acceleration: f.acceleration,
       normalForce: f.normalForce,
       loadFactor: f.loadFactor,
+      snow: f.snow,
       airborne: f.normalForce <= 0,
       energy: {
         kinetic: 0.5 * mass * v * v,
