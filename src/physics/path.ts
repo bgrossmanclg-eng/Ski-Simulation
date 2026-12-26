@@ -35,8 +35,13 @@ export class PathError extends Error {}
 const MIN_CLICK_SPACING = 0.5;
 /** Spacing of the resampled points, meters. */
 const SPACING = 1;
-/** Horizontal speed of the spline per unit parameter; near 1 normally, near 0 at a cusp. */
-const MIN_SPLINE_SPEED = 0.05;
+/** Spacing of the finer table that arc length is computed from. Coarser than this blurs tight turns. */
+const ARC_STEP = 0.25;
+/**
+ * Tightest turn accepted, as a radius on the map, meters. Anything sharper is really a reversal:
+ * no skier could follow it, and a 0.01 s step would jump right over it.
+ */
+const MIN_TURN_RADIUS = 0.2;
 
 // Three-point Gauss-Legendre quadrature on [-1, 1].
 const GAUSS = [
@@ -82,28 +87,47 @@ export function buildPath(clicks: readonly (readonly [number, number])[], terrai
 
   // Tabulate arc length s(u) on a fine grid that includes every knot.
   const { xmin, xmax, ymin, ymax } = terrain.bounds;
+  let lowest = Infinity;
+  let previous: ReturnType<typeof evaluate> | null = null;
+  /** Evaluate the next spot along the line, rejecting lines that cannot be skied. */
+  const visit = (u: number) => {
+    const here = evaluate(u);
+    const [x, y, z] = here.position;
+    if (x < xmin || x > xmax || y < ymin || y > ymax) {
+      throw new PathError('The line leaves the edge of the mountain.');
+    }
+    const [x1, y1] = here.r1;
+    let tooSharp = Math.hypot(x1, y1) < 1e-9;
+    if (previous) {
+      // Turn radius = distance moved / change of heading.
+      const [px1, py1] = previous.r1;
+      const heading = Math.abs(Math.atan2(px1 * y1 - py1 * x1, px1 * x1 + py1 * y1));
+      const moved = Math.hypot(x - previous.position[0], y - previous.position[1]);
+      tooSharp ||= heading * MIN_TURN_RADIUS > moved;
+    }
+    if (tooSharp) throw new PathError('The line doubles back on itself too sharply. Try a wider turn.');
+    lowest = Math.min(lowest, z);
+    previous = here;
+    return here.r1;
+  };
+
+  visit(0);
   const uFine = [0];
   const sFine = [0];
   const hFine = [0];
   for (let k = 0; k + 1 < knots.length; k++) {
     const gap = knots[k + 1] - knots[k];
-    const pieces = Math.ceil(gap / (SPACING / 2));
+    const pieces = Math.ceil(gap / ARC_STEP);
     const du = gap / pieces;
     for (let i = 0; i < pieces; i++) {
       let ds = 0;
       let dh = 0;
       for (const [node, weight] of GAUSS) {
-        const { position, r1 } = evaluate(knots[k] + (i + (1 + node) / 2) * du);
-        if (position[0] < xmin || position[0] > xmax || position[1] < ymin || position[1] > ymax) {
-          throw new PathError('The line leaves the edge of the mountain.');
-        }
-        const horizontalSpeed = Math.hypot(r1[0], r1[1]);
-        if (horizontalSpeed < MIN_SPLINE_SPEED) {
-          throw new PathError('The line doubles back on itself too sharply. Try a wider turn.');
-        }
+        const r1 = visit(knots[k] + (i + (1 + node) / 2) * du);
         ds += (weight * norm(r1) * du) / 2;
-        dh += (weight * horizontalSpeed * du) / 2;
+        dh += (weight * Math.hypot(r1[0], r1[1]) * du) / 2;
       }
+      visit(knots[k] + (i + 1) * du);
       uFine.push(knots[k] + (i + 1) * du);
       sFine.push(sFine[sFine.length - 1] + ds);
       hFine.push(hFine[hFine.length - 1] + dh);
@@ -155,7 +179,5 @@ export function buildPath(clicks: readonly (readonly [number, number])[], terrai
 
   const count = Math.max(1, Math.round(length / SPACING));
   const points = Array.from({ length: count + 1 }, (_, i) => at((length * i) / count));
-  let lowest = Infinity;
-  for (const p of points) lowest = Math.min(lowest, p.position[2]);
   return { length, lowest, points, at };
 }

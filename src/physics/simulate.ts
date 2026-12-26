@@ -82,10 +82,10 @@ export function simulatePath(path: SkiPath, settings: Settings): Run {
     const k4 = derivative(advance(y, k3, h));
     return advance(advance(advance(advance(y, k1, h / 6), k2, h / 3), k3, h / 3), k4, h / 6);
   };
-  /** Shorten the step so that it ends where `past` first becomes true. */
-  const shorten = (y: State, past: (next: State) => boolean): number => {
+  /** Shorten a step of length h so that it ends where `past` first becomes true. */
+  const shorten = (y: State, h: number, past: (next: State) => boolean): number => {
     let lo = 0;
-    let hi = timeStep;
+    let hi = h;
     for (let i = 0; i < 50; i++) {
       const mid = (lo + hi) / 2;
       if (past(rk4(y, mid))) hi = mid;
@@ -133,13 +133,13 @@ export function simulatePath(path: SkiPath, settings: Settings): Run {
     let h = timeStep;
     let next = rk4(state, h);
     if (next[1] <= 0) {
-      h = shorten(state, (y) => y[1] <= 0);
+      h = shorten(state, h, (y) => y[1] <= 0);
       const stopped = rk4(state, h);
       next = [stopped[0], 0, stopped[2], stopped[3], stopped[4]];
       ending = 'stopped';
     }
     if (next[0] >= path.length) {
-      h = shorten(state, (y) => y[0] >= path.length);
+      h = shorten(state, h, (y) => y[0] >= path.length);
       next = rk4(state, h);
       ending = 'finished';
     }

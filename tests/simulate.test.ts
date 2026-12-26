@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { airDensityAt } from '../src/physics/atmosphere.ts';
-import { PathError } from '../src/physics/path.ts';
-import { DEFAULT_SETTINGS, STYLES, type Settings } from '../src/physics/settings.ts';
+import { forcesAt } from '../src/physics/forces.ts';
+import { buildPath, PathError } from '../src/physics/path.ts';
+import { DEFAULT_SETTINGS, SNOW, STYLES, type Settings } from '../src/physics/settings.ts';
 import { simulate, totalEnergy } from '../src/physics/simulate.ts';
 import { demoLine, demoMountain } from '../src/terrain/demo.ts';
 import { bowl, inclinedPlane, rollingHill } from '../src/terrain/formulas.ts';
@@ -43,6 +44,49 @@ describe('stopping', () => {
   });
 });
 
+describe('a frictionless skier', () => {
+  const free: Settings = { ...straight, startSpeed: 0, friction: 0, dragArea: 0 };
+
+  it('released in a bowl comes to rest at the same height, never moving backward', () => {
+    for (const x of [20, 25, 30, 35, 40, 45]) {
+      const { samples, path } = simulate(bowl(50), [[-x, 0], [x, 0]], free);
+      const last = samples.at(-1)!;
+      expect(last.speed).toBeGreaterThanOrEqual(0);
+      expect(last.speed).toBeLessThan(0.01);
+      expect(last.point.s).toBeCloseTo(path.length, 4);
+      for (let i = 1; i < samples.length; i++) {
+        expect(samples[i].point.s).toBeGreaterThanOrEqual(samples[i - 1].point.s);
+      }
+    }
+  });
+
+  it('lands exactly on the end of the line', () => {
+    const clicks: [number, number][] = [[0, 0], [200 * Math.cos(Math.PI / 6), 0]];
+    const last = simulate(inclinedPlane(30), clicks, free).samples.at(-1)!;
+    expect(last.speed).toBeCloseTo(Math.sqrt(2 * 9.81 * 100), 6);
+    expect(last.time).toBeCloseTo(Math.sqrt((2 * 200) / (9.81 / 2)), 6);
+  });
+});
+
+describe('the energy check', () => {
+  it('reaches RK4 accuracy', () => {
+    // A second-order method drifts about 1e-7 here; RK4 drifts about 2e-10.
+    const run = simulate(bowl(50), [[-30, 0], [30, 0]], { ...straight, startSpeed: 5, friction: 0, dragArea: 0 });
+    expect(run.energyDrift).toBeLessThan(1e-9);
+  });
+
+  it.each([0.98, 1.02])('catches a slope that disagrees with the height (x %d)', (k) => {
+    const plane = inclinedPlane(30);
+    const wrong = { ...plane, gradient: (): [number, number] => [k * plane.gradient(0, 0)[0], 0] };
+    expect(simulate(wrong, [[0, 0], [200, 0]], straight).energyDrift).toBeCloseTo(0.02, 3);
+  });
+
+  it('measures potential energy from the lowest point on the line', () => {
+    const { samples } = simulate(bowl(50), [[-30, 0], [20, 0]], straight);
+    expect(samples[0].energy.potential / (80 * 9.81 * 9)).toBeCloseTo(1, 3);
+  });
+});
+
 describe('braking', () => {
   it('holds the chosen speed on a steady slope', () => {
     const run = simulate(inclinedPlane(20), [[0, 0], [500, 0]], DEFAULT_SETTINGS);
@@ -68,7 +112,10 @@ describe('braking', () => {
 describe('a run', () => {
   it('has load factor cos θ on a steady straight slope and 1 on the flat', () => {
     const slope = simulate(inclinedPlane(30), [[0, 0], [100, 0]], straight);
-    for (const s of slope.samples) expect(s.loadFactor).toBeCloseTo(Math.cos(Math.PI / 6), 9);
+    for (const s of slope.samples) {
+      expect(s.loadFactor).toBeCloseTo(Math.cos(Math.PI / 6), 9);
+      expect(s.normalForce).toBeCloseTo(80 * 9.81 * Math.cos(Math.PI / 6), 6);
+    }
     const flat = simulate(inclinedPlane(0), [[0, 0], [20, 0]], { ...straight, startSpeed: 10 });
     for (const s of flat.samples) expect(s.loadFactor).toBeCloseTo(1, 9);
   });
@@ -77,6 +124,8 @@ describe('a run', () => {
     const run = simulate(rollingHill(40), [[-30, 0], [80, 0]], { ...straight, startSpeed: 30 });
     expect(run.air).toHaveLength(1);
     expect(run.ending).toBe('finished');
+    const already = simulate(rollingHill(40), [[0, 0], [60, 0]], { ...straight, startSpeed: 30 });
+    expect(already.air[0].start.time).toBe(0);
   });
 
   it('keeps every energy sample equal to the total', () => {
@@ -91,7 +140,9 @@ describe('a run', () => {
   });
 
   it('rejects impossible settings', () => {
-    for (const bad of [{ mass: 0 }, { friction: -1 }, { dragArea: NaN }, { timeStep: 0.02 }]) {
+    for (const bad of [{ mass: 0 }, { friction: -1 }, { dragArea: NaN }, { timeStep: 0.02 }, { gravity: 0 },
+      { startSpeed: -1 }, { braking: { targetSpeed: 0, maxDeceleration: 3 } },
+      { braking: { targetSpeed: 12, maxDeceleration: -1 } }]) {
       expect(() => simulate(demoMountain, demoLine, { ...straight, ...bad })).toThrow(RangeError);
     }
   });
@@ -120,6 +171,22 @@ describe('a run', () => {
     expect(completed).toBeGreaterThan(30);
     expect(worst).toBeLessThan(0.001);
   });
+});
+
+it('settings match the tables in Section 5 of the spec', () => {
+  expect(DEFAULT_SETTINGS).toMatchObject({
+    mass: 80, gravity: 9.81, friction: 0.05, dragArea: 0.6, airDensity: 'altitude', startSpeed: 0.5,
+    braking: { maxDeceleration: 3 },
+  });
+  expect(SNOW).toEqual({ 'Fast groomer': 0.03, 'Packed powder': 0.05, 'Soft snow': 0.08, 'Wet and heavy': 0.12 });
+  expect(STYLES.Racer).toMatchObject({ braking: null, dragArea: 0.3, friction: 0.03 });
+  expect(STYLES['Straight-line']).toMatchObject({ braking: null, dragArea: 0.6 });
+});
+
+it("drag uses the air density at the skier's altitude", () => {
+  const path = buildPath([[0, 0], [100, 0]], inclinedPlane(0, 3500));
+  // ½ (0.8632)(0.6)(20²) = 103.6 N
+  expect(forcesAt(path.at(20), 20, straight).drag).toBeCloseTo(103.6, 1);
 });
 
 it('air density matches the standard atmosphere', () => {

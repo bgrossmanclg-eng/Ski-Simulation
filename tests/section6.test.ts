@@ -114,6 +114,7 @@ describe('Section 6', () => {
     const { air } = over(19.91);
     expect(air).toHaveLength(1);
     expect(air[0].start.point.position[0]).toBeLessThan(0);
+    expect(air[0].start.point.position[0]).toBeGreaterThan(-5);
     expect(air[0].end.point.position[0]).toBeGreaterThan(0);
   });
 
@@ -124,7 +125,10 @@ describe('Section 6', () => {
       return [25 * Math.cos(angle), 25 * Math.sin(angle)];
     });
     const path = buildPath(clicks, inclinedPlane(0));
-    check('Flat turn: load factor', forcesAt(path.at(path.length / 2), 15, base).loadFactor, 1.357, 3);
+    const forces = forcesAt(path.at(path.length / 2), 15, base);
+    check('Flat turn: load factor', forces.loadFactor, 1.357, 3);
+    // Friction uses |R|, so it grows with the turn: 0.05 (80)(9.81)(1.357) N, not 0.05 (80)(9.81).
+    check('Flat turn: friction (N)', forces.friction, 53.26, 2);
   });
 
   it.each(Object.keys(STYLES) as (keyof typeof STYLES)[])('Energy balance: %s', (style) => {

@@ -48,6 +48,27 @@ describe('buildPath', () => {
     expect(parabola.length).toBeCloseTo(20 * Math.hypot(1, 0.8) + 25 * Math.asinh(0.8), 8);
   });
 
+  it('finds the lowest point even when it is mid-line', () => {
+    expect(buildPath([[-30, 0], [20, 0]], bowl(50)).lowest).toBeCloseTo(3000, 2);
+  });
+
+  it('accepts an ordinary hairpin', () => {
+    expect(buildPath([[0, 0], [60, 0], [0, 15]], inclinedPlane(20)).length).toBeGreaterThan(120);
+  });
+
+  it('keeps arc length accurate through the tightest turns', () => {
+    // A 1 m zigzag whose tips are near the sharpest accepted.
+    const tight = buildPath([[0, 0], [1.5, 0], [1, 1.4], [2.5, 1.2], [2, 2.6]], demoMountain);
+    let measured = 0;
+    let last = tight.at(0).position;
+    for (let i = 1; i <= 20000; i++) {
+      const next = tight.at((tight.length * i) / 20000).position;
+      measured += norm(addScaled(next, last, -1));
+      last = next;
+    }
+    expect(measured / tight.length).toBeCloseTo(1, 5);
+  });
+
   it('ignores a double-click', () => {
     const plane = inclinedPlane(20);
     const once = buildPath([[0, 0], [50, 20], [100, 0]], plane);
@@ -59,7 +80,13 @@ describe('buildPath', () => {
     ['too few points', [[0, 0]]],
     ['the same point twice', [[0, 0], [0, 0]]],
     ['a line that reverses in place', [[0, 0], [100, 0], [0, 0]]],
-    ['a line that leaves the terrain', [[0, 0], [5000, 0]]],
+    ['a short reversal', [[0, 0], [2, 0], [0, 0]]],
+    ['a short reversal along y', [[0, 0], [0, 1], [0, 0]]],
+    ['a hairpin with a 2 cm tip', [[0, 0], [20, 0], [0, 2]]],
+    ['a line that leaves to the east', [[0, 0], [5000, 0]]],
+    ['a line that leaves to the west', [[0, 0], [-5000, 0]]],
+    ['a line that leaves to the north', [[0, 0], [0, 5000]]],
+    ['a line that leaves to the south', [[0, 0], [0, -5000]]],
   ])('explains %s', (_name, clicks) => {
     expect(() => buildPath(clicks, inclinedPlane(20))).toThrow(PathError);
   });
