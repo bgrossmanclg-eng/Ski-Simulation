@@ -56,19 +56,6 @@ describe('buildPath', () => {
     expect(buildPath([[0, 0], [60, 0], [0, 15]], inclinedPlane(20)).length).toBeGreaterThan(120);
   });
 
-  it('keeps arc length accurate through the tightest turns', () => {
-    // A 1 m zigzag whose tips are near the sharpest accepted.
-    const tight = buildPath([[0, 0], [1.5, 0], [1, 1.4], [2.5, 1.2], [2, 2.6]], demoMountain);
-    let measured = 0;
-    let last = tight.at(0).position;
-    for (let i = 1; i <= 20000; i++) {
-      const next = tight.at((tight.length * i) / 20000).position;
-      measured += norm(addScaled(next, last, -1));
-      last = next;
-    }
-    expect(measured / tight.length).toBeCloseTo(1, 5);
-  });
-
   it('ignores a double-click', () => {
     const plane = inclinedPlane(20);
     const once = buildPath([[0, 0], [50, 20], [100, 0]], plane);

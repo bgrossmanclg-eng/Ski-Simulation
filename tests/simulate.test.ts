@@ -134,6 +134,16 @@ describe('a run', () => {
     for (const s of samples) expect(Math.abs(totalEnergy(s.energy) / total - 1)).toBeLessThan(0.001);
   });
 
+  // Turns near the tightest accepted. Tabulating arc length every 0.5 m makes these drift 0.2-0.3%.
+  it.each<{ clicks: [number, number][] }>([
+    { clicks: [[0, 0], [0.7, 1.3], [1.9, 0.4], [3.2, 1.9], [4.3, 0.8]] },
+    { clicks: [[0, 0], [0.9, -1.3], [2.5, -0.6], [3.1, -2], [4.3, -1.2]] },
+    { clicks: [[0, 0], [-1.1, -0.8], [-1.7, 0.2], [-3.3, -0.6], [-4.5, 1.1]] },
+  ])('stays balanced through very tight turns: $clicks', ({ clicks }) => {
+    const run = simulate(demoMountain, clicks, { ...DEFAULT_SETTINGS, startSpeed: 5 });
+    expect(run.energyDrift).toBeLessThan(0.001);
+  });
+
   it('is identical every time', () => {
     const [a, b] = [1, 2].map(() => simulate(demoMountain, demoLine, DEFAULT_SETTINGS));
     expect(a.samples).toEqual(b.samples);
