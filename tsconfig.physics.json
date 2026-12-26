@@ -1,0 +1,7 @@
+{
+  // The physics and terrain code compiled with no browser types available,
+  // so any use of window, document, etc. is a compile error.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["src/physics", "src/terrain"]
+}
