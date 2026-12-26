@@ -3,7 +3,7 @@ import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import './style.css';
-import { buildPath, PathError, type SkiPath } from './physics/path.ts';
+import { buildPath, MIN_CLICK_SPACING, PathError, type SkiPath } from './physics/path.ts';
 import { DEFAULT_BRAKING, DEFAULT_SETTINGS, SNOW, STYLES, type Settings } from './physics/settings.ts';
 import { simulatePath, type Run } from './physics/simulate.ts';
 import type { Vec3 } from './physics/vec3.ts';
@@ -47,6 +47,8 @@ let time = 0;
 let playing = false;
 let drawing = false;
 let units: Units = UNITS.us;
+/** The snow to return to when leaving the Racer style. */
+let snowBeforeRacer: string | null = null;
 /** On a phone, settings step aside after a run until asked for. */
 let showSetup = false;
 /** Where the keyboard or mouse would place the next point. */
@@ -56,6 +58,7 @@ let view: MountainView;
 try {
   view = new MountainView(canvas, reducedMotion);
 } catch (error) {
+  for (const part of document.querySelectorAll<HTMLElement>('#setup, #readout, .controls')) part.hidden = true;
   message.textContent = 'This browser could not start 3D graphics (WebGL). Try another browser or turn on hardware acceleration.';
   throw error;
 }
@@ -93,6 +96,9 @@ function startFrame(p: SkiPath): Frame {
   };
 }
 
+/** During a run the button shows what the camera is doing; before one, what it will do. */
+const followShown = () => (run ? view.isFollowing : view.follow);
+
 function showButtons(): void {
   $('drop').disabled = path === null;
   $('drop').textContent = run ? 'Run again' : 'Drop in';
@@ -101,10 +107,12 @@ function showButtons(): void {
   $('undo').disabled = history.length === 0;
   $('clear').disabled = clicks.length === 0;
   $('draw').setAttribute('aria-pressed', String(drawing));
-  $('follow').setAttribute('aria-pressed', String(view.follow));
+  $('follow').setAttribute('aria-pressed', String(followShown()));
   $('units').textContent = units === UNITS.us ? 'Show m/s' : 'Show mph';
   $('hold-row').hidden = selects.style.value !== 'Controlled';
-  $('hold-value').textContent = formatSpeed(Number(hold.value), units);
+  const held = formatSpeed(Number(hold.value), units);
+  $('hold-value').textContent = held;
+  hold.setAttribute('aria-valuetext', held);
   document.body.classList.toggle('has-run', run !== null);
   document.body.classList.toggle('show-setup', showSetup);
   $('settings').setAttribute('aria-expanded', String(showSetup));
@@ -123,7 +131,8 @@ function clearRun(): void {
   run = null;
   playing = false;
   time = 0;
-  view.stopFollowing();
+  // The skier goes back to the top, so don't leave the camera staring at empty snow.
+  if (view.isFollowing) view.showAll();
   view.setLine(path?.points.map((p) => p.position) ?? []);
   $<HTMLElement>('graph-box').hidden = true;
   graph.setRun(null, units);
@@ -167,12 +176,17 @@ function hint(): string {
 }
 
 function place(spot: Click): void {
+  const last = clicks.at(-1);
+  if (last && Math.hypot(spot[0] - last[0], spot[1] - last[1]) < MIN_CLICK_SPACING) return;
   if (edit([...clicks, spot])) say(hint());
 }
 
 function setDrawing(on: boolean): void {
   drawing = on;
-  if (on && clicks === mountain.example) edit([]);
+  if (on) {
+    if (clicks === mountain.example) edit([]);
+    else clearRun();
+  }
   cursor = null;
   view.setCursor(null);
   showButtons();
@@ -213,15 +227,20 @@ function dropIn(): void {
 
 function describe({ ending, samples, air, path: line }: Run): string {
   const last = samples.at(-1)!;
+  const climbing = last.point.tangent[2] > 0;
   const parts: string[] = [];
   if (ending === 'finished') {
     parts.push(`This run covers ${formatLength(line.length, units)} in ${last.time.toFixed(1)} s.`);
   } else if (last.point.s < 2) {
-    return "The skier can't get going here. Start the line somewhere steeper.";
+    return climbing
+      ? "This line starts uphill, so the skier can't get going. Start it heading down the mountain."
+      : "The skier can't get going here. Start the line somewhere steeper.";
   } else if (ending === 'stopped') {
+    const covered = `${formatLength(last.point.s, units)} of ${formatLength(line.length, units)}`;
     parts.push(
-      `The skier runs out of speed after ${formatLength(last.point.s, units)} of ` +
-      `${formatLength(line.length, units)}, where the slope can't overcome friction.`,
+      climbing
+        ? `The skier runs out of speed on the climb after ${covered}, and the run ends there.`
+        : `The skier runs out of speed after ${covered}, where the slope can't overcome friction.`,
     );
   } else {
     parts.push('The skier is still moving after an hour, so the run ends there.');
@@ -271,34 +290,56 @@ const settingsChanged = () => {
   say(hint());
 };
 selects.style.addEventListener('change', () => {
-  // The spec's Racer has fast skis: μ = 0.03, the same as a fast groomer.
-  if (selects.style.value === 'Racer') selects.snow.value = 'Fast groomer';
+  // The spec's Racer has fast skis: μ = 0.03, the same as a fast groomer. Put the snow back afterward.
+  if (selects.style.value === 'Racer') {
+    snowBeforeRacer = selects.snow.value;
+    selects.snow.value = 'Fast groomer';
+  } else if (snowBeforeRacer) {
+    selects.snow.value = snowBeforeRacer;
+    snowBeforeRacer = null;
+  }
   settingsChanged();
 });
-selects.snow.addEventListener('change', settingsChanged);
+selects.snow.addEventListener('change', () => {
+  snowBeforeRacer = null;
+  settingsChanged();
+});
 hold.addEventListener('input', settingsChanged);
 
 $('drop').addEventListener('click', dropIn);
-$('draw').addEventListener('click', () => setDrawing(!drawing));
+$('draw').addEventListener('click', (event) => {
+  setDrawing(!drawing);
+  // Pressed from the keyboard: go straight to the mountain, with the pointer showing.
+  if (!drawing || event.detail !== 0) return;
+  canvas.focus();
+  cursor = clicks.at(-1) ?? mountain.example[0];
+  view.setCursor(cursor);
+  say('Use the arrow keys to move the ring and Enter to place a point. Hold Shift for bigger steps. Escape ends drawing.');
+});
+/** A button that disables itself would drop keyboard focus. */
+function keepFocus(): void {
+  if ((document.activeElement as HTMLButtonElement | null)?.disabled) $('draw').focus();
+}
 $('clear').addEventListener('click', () => {
   edit([]);
   say(hint());
+  keepFocus();
 });
 $('undo').addEventListener('click', () => {
   const previous = history.pop();
   if (previous) setClicks(previous);
   say(hint());
+  keepFocus();
 });
 function togglePlay(): void {
   if (!run) return;
   if (!playing && time >= run.samples.at(-1)!.time) seek(0);
   playing = !playing;
-  if (playing) view.startFollowing();
   showButtons();
 }
 $('play').addEventListener('click', togglePlay);
 $('follow').addEventListener('click', () => {
-  view.follow = !view.follow;
+  view.follow = !followShown();
   if (view.follow && run) view.startFollowing();
   else view.stopFollowing();
   showButtons();
@@ -307,7 +348,10 @@ $('settings').addEventListener('click', () => {
   showSetup = !showSetup;
   showButtons();
 });
-$('whole').addEventListener('click', () => view.showAll());
+$('whole').addEventListener('click', () => {
+  view.showAll();
+  showButtons();
+});
 $('units').addEventListener('click', () => {
   units = units === UNITS.us ? UNITS.si : UNITS.us;
   graph.setRun(run, units);
@@ -325,13 +369,13 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 canvas.addEventListener('pointerup', (event) => {
   if (!drawing || !press || press.id !== event.pointerId) return;
-  const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
   press = null;
-  if (moved > 6) return;
   const spot = view.pick(event.clientX, event.clientY);
   if (spot) place(spot);
 });
 canvas.addEventListener('pointermove', (event) => {
+  // Once it has dragged, it is not a click, even if it comes back to where it started.
+  if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) press = null;
   if (!drawing || event.pointerType !== 'mouse' || event.buttons !== 0) return;
   cursor = view.pick(event.clientX, event.clientY);
   view.setCursor(cursor);
@@ -340,11 +384,19 @@ canvas.addEventListener('pointermove', (event) => {
 // ---- Drawing with the keyboard ----
 
 canvas.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const zoom = { '+': 0.85, '=': 0.85, '-': 1 / 0.85 }[event.key];
+  const turn = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.06], ArrowDown: [0, 0.06] }[event.key];
+  if (zoom || (turn && !drawing)) {
+    event.preventDefault();
+    view.turn(zoom ? 0 : turn![0], zoom ? 0 : turn![1], zoom ?? 1);
+    return;
+  }
   if (!drawing) return;
   const { xmin, xmax, ymin, ymax } = mountain.terrain.bounds;
   if (event.key === 'Enter') {
     event.preventDefault();
-    if (cursor) place(cursor);
+    if (cursor && !event.repeat) place(cursor);
     return;
   }
   const step = ((xmax - xmin) / 200) * (event.shiftKey ? 8 : 1);
@@ -369,7 +421,7 @@ function measurePanels(): void {
   const setup = $<HTMLElement>('setup').getBoundingClientRect();
   const readout = $<HTMLElement>('readout').getBoundingClientRect();
   const bottom = innerHeight - $<HTMLElement>('dock').getBoundingClientRect().top;
-  const phone = matchMedia('(max-width: 760px)').matches;
+  const phone = matchMedia('(max-width: 760px), (max-height: 600px)').matches;
   view.setInsets(
     phone
       ? { left: 0, right: 0, top: Math.max(setup.bottom, readout.bottom), bottom }

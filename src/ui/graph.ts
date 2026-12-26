@@ -61,7 +61,7 @@ export class SpeedGraph {
   setRun(run: Run | null, units: Units): void {
     this.run = run;
     this.units = units;
-    this.hover = null;
+    this.setHover(null);
     this.draw();
   }
 
@@ -123,7 +123,8 @@ export class SpeedGraph {
     this.end = Math.max(samples.at(-1)!.time, 0.01);
     let fastest = 0;
     for (const s of samples) fastest = Math.max(fastest, s.speed);
-    const speedTicks = ticks(fastest * this.units.speed.perSI, 3);
+    const plotHeight = svg.clientHeight - MARGIN.top - MARGIN.bottom;
+    const speedTicks = ticks(fastest * this.units.speed.perSI, Math.min(Math.max(Math.floor(plotHeight / 24), 1), 3));
     this.top = speedTicks.at(-1)!;
     svg.setAttribute('aria-valuemin', '0');
     svg.setAttribute('aria-valuemax', this.end.toFixed(1));

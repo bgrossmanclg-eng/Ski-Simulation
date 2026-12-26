@@ -8,15 +8,15 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <canvas id="scene" tabindex="0" aria-label="3D mountain. Drag to turn it, scroll to zoom. While drawing, use the arrow keys to move the pointer and Enter to place a point."></canvas>
+    <canvas id="scene" tabindex="0" aria-label="3D mountain. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom. While drawing, use the arrow keys to move the pointer and Enter to place a point."></canvas>
 
     <section id="setup" class="panel" aria-label="Setup">
       <h1>Ski Line Simulator</h1>
       <label>Mountain <select id="mountain"></select></label>
       <label>Ski style <select id="style"></select></label>
-      <label id="hold-row">Hold speed near <output id="hold-value" for="hold"></output>
+      <div id="hold-row"><label for="hold">Hold speed near</label> <output id="hold-value" for="hold"></output>
         <input id="hold" type="range" min="3" max="35" step="1" />
-      </label>
+      </div>
       <label>Snow <select id="snow"></select></label>
       <p>Snow and style numbers are estimates.</p>
     </section>
@@ -24,8 +24,8 @@
     <section id="readout" class="panel" aria-label="Skier">
       <p class="speed"><span id="speed">0</span> <span id="speed-unit"></span></p>
       <dl>
-        <div><dt>Slope along line</dt><dd id="slope"></dd></div>
-        <div><dt>Load factor</dt><dd id="load"></dd></div>
+        <div><dt>Slope<span class="long"> along line</span></dt><dd id="slope"></dd></div>
+        <div><dt>Load<span class="long"> factor</span></dt><dd id="load"></dd></div>
         <div><dt>Elevation</dt><dd id="elevation"></dd></div>
       </dl>
       <button id="units" type="button"></button>
@@ -57,9 +57,9 @@
           <button id="clear" type="button">Clear</button>
         </div>
         <div>
+          <button id="settings" type="button" aria-controls="setup">Settings</button>
           <button id="follow" type="button" aria-pressed="true">Follow skier</button>
           <button id="whole" type="button">Whole mountain</button>
-          <button id="settings" type="button" aria-controls="setup">Settings</button>
         </div>
       </div>
     </section>

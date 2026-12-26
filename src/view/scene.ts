@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, HemisphereLight, Mesh,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, HemisphereLight, type Material, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Points, PointsMaterial,
   RingGeometry, Scene, Spherical, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -43,6 +43,7 @@ export class MountainView {
   private readonly line: Line2;
   private readonly airLines: Line2[] = [];
   private readonly dots: Points<BufferGeometry, PointsMaterial>;
+  private readonly airDots: Points<BufferGeometry, PointsMaterial>;
   private readonly cursor: Mesh<RingGeometry, MeshBasicMaterial>;
   private ground: Mesh[] = [];
   private mountain!: Mountain;
@@ -53,6 +54,8 @@ export class MountainView {
   private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
   /** Still flying in toward the skier. Ends on arrival or when the person takes over. */
   private approaching = false;
+  /** Seconds left before giving up on the last bit of the approach, which a steep slope can block. */
+  private approachTime = 0;
   private following = false;
   /** Showing the whole mountain, and nobody has moved the camera since. */
   private whole = false;
@@ -61,7 +64,7 @@ export class MountainView {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly reducedMotion: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    canvas.addEventListener('webglcontextrestored', () => this.redraw());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
 
@@ -80,7 +83,10 @@ export class MountainView {
     this.line.visible = false;
     this.dots = new Points(
       new BufferGeometry(),
-      new PointsMaterial({ map: dotTexture(), size: 15, sizeAttenuation: false, transparent: true, alphaTest: 0.4 }),
+      new PointsMaterial({
+        map: dotTexture('#ffffff', LINE_COLOR), size: 15, sizeAttenuation: false,
+        transparent: true, depthWrite: false, alphaTest: 0.4,
+      }),
     );
     // Pull the dots slightly toward the camera so the slope never cuts them in half.
     this.dots.material.onBeforeCompile = (shader) => {
@@ -89,13 +95,18 @@ export class MountainView {
         '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(mvPosition.xyz * 0.985, 1.0);',
       );
     };
+    this.airDots = new Points(new BufferGeometry(), this.dots.material.clone());
+    this.airDots.material.map = dotTexture(AIR_COLOR, '#ffffff');
+    this.airDots.material.onBeforeCompile = this.dots.material.onBeforeCompile;
+    this.airDots.renderOrder = 1;
+    this.airDots.visible = false;
     this.cursor = new Mesh(
       new RingGeometry(0.72, 1, 40),
       new MeshBasicMaterial({ color: LINE_COLOR, depthTest: false, transparent: true, side: 2 }),
     );
     this.cursor.visible = false;
     this.skier.object.visible = false;
-    this.scene.add(this.line, this.dots, this.cursor, this.skier.object);
+    this.scene.add(this.line, this.dots, this.airDots, this.cursor, this.skier.object);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -119,6 +130,7 @@ export class MountainView {
     this.size = Math.max(bounds.xmax - bounds.xmin, bounds.ymax - bounds.ymin);
     for (const mesh of this.ground) {
       mesh.geometry.dispose();
+      (mesh.material as Material).dispose();
       this.scene.remove(mesh);
     }
     this.ground = buildGround(mountain.terrain, this.size);
@@ -184,23 +196,41 @@ export class MountainView {
       this.scene.remove(old);
     }
     for (const span of air) {
-      const mark = new Line2(new LineGeometry(), new LineMaterial({ color: AIR_COLOR, linewidth: 9 }));
+      const mark = new Line2(new LineGeometry(), new LineMaterial({
+        color: AIR_COLOR, linewidth: 9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      }));
       this.showPolyline(mark, span);
       this.airLines.push(mark);
       this.scene.add(mark);
     }
+    this.showDots(this.airDots, air.map((span) => this.lifted(span[0])));
     this.redraw();
   }
 
   setDots(clicks: readonly (readonly [number, number])[]): void {
-    const flat = clicks.flatMap(([x, y]) => {
-      const p = this.lifted([x, y, this.mountain.terrain.height(x, y)]);
-      return [p.x, p.y, p.z];
-    });
-    this.dots.geometry.dispose();
-    this.dots.geometry = new BufferGeometry();
-    this.dots.geometry.setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
-    this.dots.visible = clicks.length > 0;
+    this.showDots(this.dots, clicks.map(([x, y]) => this.lifted([x, y, this.mountain.terrain.height(x, y)])));
+    this.redraw();
+  }
+
+  private showDots(dots: Points, at: Vector3[]): void {
+    dots.geometry.dispose();
+    dots.geometry = new BufferGeometry().setFromPoints(at);
+    dots.visible = at.length > 0;
+  }
+
+  get isFollowing(): boolean {
+    return this.following;
+  }
+
+  /** Turn and zoom from the keyboard, the same moves as dragging and scrolling. */
+  turn(around: number, over: number, zoom: number): void {
+    this.approaching = this.whole = false;
+    const arc = new Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    arc.theta += around;
+    arc.phi = Math.max(arc.phi + over, 0.05);
+    arc.radius *= zoom;
+    this.camera.position.setFromSpherical(arc).add(this.controls.target);
+    this.controls.update();
     this.redraw();
   }
 
@@ -227,6 +257,7 @@ export class MountainView {
     if (!this.follow) return;
     this.whole = false;
     this.following = this.approaching = true;
+    this.approachTime = 6;
     this.redraw();
   }
 
@@ -250,8 +281,9 @@ export class MountainView {
     return toThree([x, y, height(x, y)]);
   }
 
+  /** Just above the snow. The snow itself is drawn slightly farther away, so lines stay clean. */
   private lifted(p: Vec3): Vector3 {
-    return toThree([p[0], p[1], p[2] + this.size * 0.0008]);
+    return toThree([p[0], p[1], p[2] + 0.02]);
   }
 
   private showPolyline(line: Line2, points: Vec3[]): void {
@@ -265,6 +297,7 @@ export class MountainView {
   private resize(): void {
     const { clientWidth, clientHeight } = this.canvas;
     if (clientWidth === 0 || clientHeight === 0) return;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.camera.aspect = clientWidth / clientHeight;
     const { left, right, top, bottom } = this.insets;
@@ -310,7 +343,9 @@ export class MountainView {
       arc.radius += (wanted - arc.radius) * blend;
       arc.phi += (FOLLOW_ANGLE - arc.phi) * blend;
       this.camera.position.copy(target).add(offset.setFromSpherical(arc));
-      if (arc.radius < wanted * 1.02 && Math.abs(arc.phi - FOLLOW_ANGLE) < 0.02) this.approaching = false;
+      this.approachTime -= dt;
+      const arrived = arc.radius < wanted * 1.02 && Math.abs(arc.phi - FOLLOW_ANGLE) < 0.02;
+      if (arrived || this.approachTime <= 0) this.approaching = false;
       this.redraw();
     }
     if (shift.lengthSq() > 1e-8) this.redraw();
@@ -362,11 +397,13 @@ function buildGround(terrain: Terrain, size: number): Mesh[] {
   top.setIndex(index);
 
   const snow = new MeshStandardMaterial({
-    color: '#f7f9fd', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    color: '#f7f9fd', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 4,
   });
   // Faint contour lines, evenly spaced in elevation, so that white snow still shows its shape.
   // Finer sets, 5 and 25 times closer, fade in as the camera approaches.
   const interval = niceInterval((highest - lowest) / 24);
+  // Three.js reuses compiled shaders; without its own key every mountain would get the first one's spacing.
+  snow.customProgramCacheKey = () => `contours ${interval}`;
   snow.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vElevation;')
@@ -427,15 +464,15 @@ function niceInterval(rough: number): number {
   return [1, 2, 5, 10].map((m) => m * power).find((step) => step >= rough)!;
 }
 
-function dotTexture(): CanvasTexture {
+function dotTexture(fill: string, edge: string): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const context = canvas.getContext('2d')!;
   context.arc(32, 32, 26, 0, 2 * Math.PI);
-  context.fillStyle = '#ffffff';
+  context.fillStyle = fill;
   context.fill();
   context.lineWidth = 11;
-  context.strokeStyle = LINE_COLOR;
+  context.strokeStyle = edge;
   context.stroke();
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
